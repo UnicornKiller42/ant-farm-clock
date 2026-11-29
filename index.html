@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ant farm clock</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23c4894f'/%3E%3C/svg%3E">
+<style>
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    background: #3a291e;
+    color: #f6ead6;
+    font-family: Georgia, "Palatino Linotype", Palatino, serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  p.caption {
+    margin: 22px 16px 12px;
+    font-size: 1.25rem;
+    line-height: 1.3;
+    text-align: center;
+  }
+  canvas {
+    width: min(960px, calc(100vw - 20px));
+    height: auto;
+    margin-bottom: 28px;
+  }
+</style>
+</head>
+<body>
+<p class="caption">Ant farm clock: the ants keep the time.</p>
+<canvas id="farm" width="960" height="540" aria-label="Ant farm clock"></canvas>
+<script src="wasm_exec.js"></script>
+<script>
+(function () {
+  const canvas = document.getElementById("farm");
+  const ctx = canvas.getContext("2d");
+  let backdrop = null;
+
+  function roundRect(context, x, y, w, h, r) {
+    const rr = Math.max(0, Math.min(r, w / 2, h / 2));
+    context.beginPath();
+    context.moveTo(x + rr, y);
+    context.arcTo(x + w, y, x + w, y + h, rr);
+    context.arcTo(x + w, y + h, x, y + h, rr);
+    context.arcTo(x, y + h, x, y, rr);
+    context.arcTo(x, y, x + w, y, rr);
+    context.closePath();
+  }
+
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a |= 0;
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function strokePoly(context, pts) {
+    context.beginPath();
+    context.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) context.lineTo(pts[i].x, pts[i].y);
+  }
+
+  function ensureBackdrop(tunnel) {
+    if (backdrop) return;
+    backdrop = document.createElement("canvas");
+    backdrop.width = canvas.width;
+    backdrop.height = canvas.height;
+    const g = backdrop.getContext("2d");
+
+    g.fillStyle = "rgba(30, 16, 8, 0.35)";
+    g.beginPath();
+    g.ellipse(480, 512, 340, 16, 0, 0, Math.PI * 2);
+    g.fill();
+
+    roundRect(g, 26, 22, 908, 470, 22);
+    const wood = g.createLinearGradient(0, 22, 0, 492);
+    wood.addColorStop(0, "#c4894f");
+    wood.addColorStop(0.45, "#8d5a32");
+    wood.addColorStop(1, "#5e3a22");
+    g.fillStyle = wood;
+    g.fill();
+
+    g.strokeStyle = "rgba(255, 220, 170, 0.28)";
+    g.lineWidth = 2;
+    for (let y = 48; y < 470; y += 28) {
+      g.beginPath();
+      g.moveTo(40, y);
+      g.bezierCurveTo(240, y - 6, 620, y + 8, 920, y - 2);
+      g.stroke();
+    }
+
+    roundRect(g, 52, 48, 856, 424, 12);
+    g.fillStyle = "#3f2a1a";
+    g.fill();
+
+    roundRect(g, 60, 56, 840, 408, 8);
+    g.save();
+    g.clip();
+
+    const bands = ["#f6e2b6", "#efd4a2", "#e7c58c", "#f3dcb4", "#e2bc78", "#edd2a4", "#dcb56e", "#e8c890", "#f0d5a4", "#e0b878"];
+    let y = 56;
+    const heights = [42, 34, 46, 30, 38, 36, 48, 40, 52, 80];
+    for (let i = 0; i < bands.length; i++) {
+      g.fillStyle = bands[i];
+      g.fillRect(60, y, 840, heights[i] + 6);
+      y += heights[i];
+    }
+
+    const rand = mulberry32(0x51a17);
+    g.globalAlpha = 0.28;
+    for (let i = 0; i < 160; i++) {
+      const px = 70 + rand() * 820;
+      const py = 66 + rand() * 386;
+      const tone = rand() > 0.5 ? "rgba(120, 78, 40, 0.55)" : "rgba(255, 244, 220, 0.7)";
+      g.fillStyle = tone;
+      g.beginPath();
+      g.ellipse(px, py, 1.2 + rand() * 1.6, 0.8 + rand(), rand() * 3, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.globalAlpha = 1;
+
+    roundRect(g, 84, 90, 792, 204, 48);
+    g.fillStyle = "#d7b584";
+    g.fill();
+    g.strokeStyle = "rgba(92, 58, 28, 0.28)";
+    g.lineWidth = 8;
+    g.stroke();
+    g.strokeStyle = "rgba(255, 236, 206, 0.55)";
+    g.lineWidth = 3;
+    g.beginPath();
+    g.moveTo(140, 286);
+    g.quadraticCurveTo(480, 312, 820, 286);
+    g.stroke();
+
+    g.fillStyle = "#c4a06e";
+    g.beginPath();
+    g.ellipse(78, 186, 22, 34, 0, 0, Math.PI * 2);
+    g.fill();
+    g.beginPath();
+    g.ellipse(882, 186, 22, 34, 0, 0, Math.PI * 2);
+    g.fill();
+
+    if (tunnel && tunnel.length > 1) {
+      g.strokeStyle = "#b08958";
+      g.lineWidth = 36;
+      g.lineCap = "round";
+      g.lineJoin = "round";
+      strokePoly(g, tunnel);
+      g.stroke();
+      g.strokeStyle = "rgba(255, 232, 196, 0.38)";
+      g.lineWidth = 4;
+      g.beginPath();
+      g.moveTo(tunnel[0].x, tunnel[0].y - 10);
+      for (let i = 1; i < tunnel.length; i++) g.lineTo(tunnel[i].x, tunnel[i].y - 10);
+      g.stroke();
+      g.fillStyle = "#a8845a";
+      for (const p of tunnel) {
+        g.beginPath();
+        g.ellipse(p.x, p.y, 20, 16, 0, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+
+    g.restore();
+
+    g.strokeStyle = "rgba(255, 255, 255, 0.32)";
+    g.lineWidth = 2;
+    roundRect(g, 62, 58, 836, 404, 8);
+    g.stroke();
+    g.strokeStyle = "rgba(255, 255, 255, 0.5)";
+    g.lineWidth = 3;
+    g.beginPath();
+    g.moveTo(92, 74);
+    g.lineTo(250, 74);
+    g.stroke();
+
+    const foot = g.createLinearGradient(0, 488, 0, 516);
+    foot.addColorStop(0, "#a56b3c");
+    foot.addColorStop(1, "#5c381f");
+    g.fillStyle = foot;
+    roundRect(g, 118, 488, 78, 18, 4);
+    g.fill();
+    roundRect(g, 764, 488, 78, 18, 4);
+    g.fill();
+  }
+
+  function hash(text) {
+    let h = 2166136261;
+    for (let i = 0; i < text.length; i++) {
+      h ^= text.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function drawGrain(context, gr) {
+    context.save();
+    const spin = ((hash(gr.id) % 17) - 8) * 0.012;
+    context.translate(gr.x, gr.y + (gr.carried ? -10 : 0));
+    context.rotate(spin);
+    if (!gr.carried) {
+      context.fillStyle = "rgba(90, 52, 24, 0.22)";
+      context.beginPath();
+      context.ellipse(0.8, gr.h * 0.42, gr.w * 0.36, 1.7, 0, 0, Math.PI * 2);
+      context.fill();
+    }
+    roundRect(context, -gr.w / 2, -gr.h / 2, gr.w, gr.h, 3);
+    const shade = context.createLinearGradient(0, -gr.h / 2, 0, gr.h / 2);
+    shade.addColorStop(0, "#a56b42");
+    shade.addColorStop(0.45, "#8a4e2c");
+    shade.addColorStop(1, "#6e3c22");
+    context.fillStyle = shade;
+    context.fill();
+    context.fillStyle = "rgba(244, 220, 180, 0.55)";
+    roundRect(context, -gr.w / 2 + 2, -gr.h / 2 + 1.4, gr.w * 0.5, Math.max(2, gr.h * 0.26), 1.4);
+    context.fill();
+    context.restore();
+  }
+
+  function drawAnt(context, a) {
+    context.save();
+    context.translate(a.x, a.y);
+    context.rotate(a.angle);
+    const wiggle = Math.sin(a.leg);
+    context.lineCap = "round";
+    context.strokeStyle = "#1a100c";
+    context.lineWidth = 1.35;
+    for (let i = 0; i < 3; i++) {
+      const along = -3.6 + i * 3.6;
+      const flick = wiggle * (i === 1 ? -1 : 1);
+      for (const side of [-1, 1]) {
+        context.beginPath();
+        context.moveTo(along, side * 1.6);
+        context.lineTo(along + 2.2, side * (5.2 + flick));
+        context.lineTo(along + 6.4, side * (8.0 - flick * 0.6));
+        context.stroke();
+      }
+    }
+    context.fillStyle = "#2b1a12";
+    context.beginPath();
+    context.ellipse(-4.6, 0, 4.8, 3.3, 0, 0, Math.PI * 2);
+    context.fill();
+    context.strokeStyle = "#5a3824";
+    context.beginPath();
+    context.moveTo(-6.4, -1.8);
+    context.lineTo(-6.4, 1.8);
+    context.stroke();
+    context.fillStyle = "#2b1a12";
+    context.beginPath();
+    context.ellipse(1.2, 0, 2.8, 2.3, 0, 0, Math.PI * 2);
+    context.fill();
+    context.beginPath();
+    context.ellipse(5.5, 0, 2.35, 2.1, 0, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = "#f4e6cc";
+    context.beginPath();
+    context.arc(6.3, -0.7, 0.5, 0, Math.PI * 2);
+    context.fill();
+    context.strokeStyle = "#1a100c";
+    context.beginPath();
+    context.moveTo(7.1, -0.7);
+    context.quadraticCurveTo(10, -3.1 + wiggle, 12.1, -4.3);
+    context.moveTo(7.1, 0.7);
+    context.quadraticCurveTo(10, 3.1 - wiggle, 12.1, 4.3);
+    context.stroke();
+    context.restore();
+  }
+
+  function draw(state) {
+    ensureBackdrop(state.tunnel);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(backdrop, 0, 0);
+    const grains = state.grains || [];
+    for (const a of state.ants || []) drawAnt(ctx, a);
+    for (const gr of grains) {
+      if (!gr.carried) drawGrain(ctx, gr);
+    }
+    for (const gr of grains) {
+      if (gr.carried) drawGrain(ctx, gr);
+    }
+    const label = state.settled ? "Current time " + state.text : "The ants are building the time";
+    if (canvas.getAttribute("aria-label") !== label) canvas.setAttribute("aria-label", label);
+  }
+
+  async function boot() {
+    const go = new Go();
+    const response = await fetch("main.wasm");
+    if (!response.ok) throw new Error("could not fetch main.wasm");
+    const bytes = await response.arrayBuffer();
+    const compiled = await WebAssembly.instantiate(bytes, go.importObject);
+    const running = go.run(compiled.instance);
+    running.catch(function (err) { console.error(err); });
+    if (!globalThis.antfarm) throw new Error("clock did not start");
+    let last = performance.now();
+    function frame(now) {
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      antfarm.step(dt);
+      draw(antfarm.snapshot());
+      requestAnimationFrame(frame);
+    }
+    requestAnimationFrame(frame);
+  }
+
+  boot().catch(function (err) {
+    console.error(err);
+    ctx.fillStyle = "#f6ead6";
+    ctx.font = "20px Georgia, serif";
+    ctx.fillText("The ants could not wake up.", 48, 80);
+  });
+})();
+</script>
+</body>
+</html>
