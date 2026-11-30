@@ -3,7 +3,6 @@
 package main
 
 import (
-	"fmt"
 	"syscall/js"
 	"time"
 
@@ -73,6 +72,6 @@ func snapValue(s clock.Snap) js.Value {
 		"settled": s.Settled,
 		"hour":    s.Hour,
 		"minute":  s.Minute,
-		"text":    fmt.Sprintf("%02d:%02d", s.Hour, s.Minute),
+		"text":    s.Text,
 	})
 }

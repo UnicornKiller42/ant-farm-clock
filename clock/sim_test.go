@@ -61,6 +61,48 @@ func TestAntsFinishTheCurrentTime(t *testing.T) {
 	}
 }
 
+func TestDigitalReadoutTracksTheMinute(t *testing.T) {
+	cur := [2]int{9, 5}
+	s := NewSim(func() (int, int) { return cur[0], cur[1] })
+	if got := s.Snap().Text; got != "" {
+		t.Fatalf("readout %q before the clock is read", got)
+	}
+	s.Step(1.0 / 60)
+	if s.Settled() {
+		t.Fatal("the sand was already finished on the first step")
+	}
+	if got := s.Snap().Text; got != "09:05" {
+		t.Fatalf("readout %q while the ants are still building, want 09:05", got)
+	}
+	cur = [2]int{9, 6}
+	s.Step(1.0 / 60)
+	if s.Settled() {
+		t.Fatal("the sand settled in the same step as the minute change")
+	}
+	if got := s.Snap().Text; got != "09:06" {
+		t.Fatalf("readout %q just after the minute changed, want 09:06", got)
+	}
+}
+
+func TestReadoutMatchesSettledSand(t *testing.T) {
+	for _, tm := range [][2]int{{0, 0}, {9, 5}, {23, 59}} {
+		tm := tm
+		s := NewSim(func() (int, int) { return tm[0], tm[1] })
+		mustSettle(t, s, 10)
+		h, m, ok := s.VisibleTime()
+		if !ok {
+			t.Fatalf("%02d:%02d sand is not a readable time", tm[0], tm[1])
+		}
+		want, err := Format(h, m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := s.Snap().Text; got != want {
+			t.Fatalf("readout %q, sand shows %q", got, want)
+		}
+	}
+}
+
 func TestMinuteChangeRewritesTheDigits(t *testing.T) {
 	cur := [2]int{23, 59}
 	s := NewSim(func() (int, int) { return cur[0], cur[1] })

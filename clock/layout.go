@@ -9,6 +9,15 @@ import (
 // ErrBadTime is returned when an hour or minute is outside a clock face.
 var ErrBadTime = errors.New("time out of range")
 
+// Format renders a local hour and minute the same way the sand digits do:
+// two digits, a colon, two digits, from 00:00 through 23:59.
+func Format(hour, minute int) (string, error) {
+	if !validTime(hour, minute) {
+		return "", ErrBadTime
+	}
+	return fmt.Sprintf("%02d:%02d", hour, minute), nil
+}
+
 // Piece is one grain of sand that can belong to a digit or the colon.
 type Piece struct {
 	ID      string

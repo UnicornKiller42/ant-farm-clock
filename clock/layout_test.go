@@ -6,6 +6,32 @@ import (
 	"testing"
 )
 
+func TestFormatHoursAndMinutes(t *testing.T) {
+	cases := []struct {
+		hour, minute int
+		want         string
+	}{
+		{0, 0, "00:00"},
+		{9, 5, "09:05"},
+		{12, 34, "12:34"},
+		{23, 59, "23:59"},
+	}
+	for _, c := range cases {
+		got, err := Format(c.hour, c.minute)
+		if err != nil {
+			t.Fatalf("Format(%d, %d): %v", c.hour, c.minute, err)
+		}
+		if got != c.want {
+			t.Errorf("Format(%d, %d) = %q, want %q", c.hour, c.minute, got, c.want)
+		}
+	}
+	for _, c := range [][2]int{{-1, 0}, {24, 0}, {0, -1}, {0, 60}} {
+		if _, err := Format(c[0], c[1]); err == nil {
+			t.Errorf("Format(%d, %d) accepted an impossible time", c[0], c[1])
+		}
+	}
+}
+
 func TestLayoutRejectsOutOfRange(t *testing.T) {
 	cases := [][2]int{{-1, 0}, {24, 0}, {0, -1}, {0, 60}, {24, 60}}
 	for _, c := range cases {

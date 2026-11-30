@@ -78,6 +78,8 @@ type Snap struct {
 	Settled bool
 	Hour    int
 	Minute  int
+	// Text is the digital readout, "HH:MM", empty until the clock has been read.
+	Text string
 }
 
 type grain struct {
@@ -231,10 +233,15 @@ func (s *Sim) Ants() []AntView {
 
 // Snap returns everything the page needs to draw one frame.
 func (s *Sim) Snap() Snap {
+	text := ""
+	if s.have {
+		text, _ = Format(s.hour, s.minute)
+	}
 	snap := Snap{
 		Settled: s.Settled(),
 		Hour:    s.hour,
 		Minute:  s.minute,
+		Text:    text,
 		Tunnel:  append([][2]float64(nil), tunnel...),
 	}
 	for _, g := range s.grains {

@@ -24,17 +24,28 @@
   canvas {
     width: min(960px, calc(100vw - 20px));
     height: auto;
-    margin-bottom: 28px;
+    margin-bottom: 8px;
+  }
+  p.readout {
+    margin: 0 16px 28px;
+    font-family: "Courier New", Courier, monospace;
+    font-size: 1.75rem;
+    font-weight: bold;
+    letter-spacing: 0.14em;
+    line-height: 1;
+    text-align: center;
   }
 </style>
 </head>
 <body>
 <p class="caption">Ant farm clock: the ants keep the time.</p>
 <canvas id="farm" width="960" height="540" aria-label="Ant farm clock"></canvas>
+<p id="readout" class="readout" aria-live="polite">--:--</p>
 <script src="wasm_exec.js"></script>
 <script>
 (function () {
   const canvas = document.getElementById("farm");
+  const readout = document.getElementById("readout");
   const ctx = canvas.getContext("2d");
   let backdrop = null;
 
@@ -286,6 +297,8 @@
     }
     const label = state.settled ? "Current time " + state.text : "The ants are building the time";
     if (canvas.getAttribute("aria-label") !== label) canvas.setAttribute("aria-label", label);
+    const digits = state.text || "--:--";
+    if (readout.textContent !== digits) readout.textContent = digits;
   }
 
   async function boot() {
