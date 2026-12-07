@@ -80,6 +80,8 @@ type Snap struct {
 	Minute  int
 	// Text is the digital readout, "HH:MM", empty until the clock has been read.
 	Text string
+	// Following is true when the colony tracks the local clock instead of a set time.
+	Following bool
 }
 
 type grain struct {
@@ -109,6 +111,7 @@ type Sim struct {
 	ants         []*ant
 	hour, minute int
 	have         bool
+	held         bool
 }
 
 // NewSim starts every ant just outside an edge of the farm.
@@ -142,17 +145,71 @@ func NewSim(clock func() (int, int)) *Sim {
 	return s
 }
 
-// Step moves the colony forward by dt seconds and notices a new minute.
+// Step moves the colony forward by dt seconds and notices a new minute
+// when the colony is following the local clock.
 func (s *Sim) Step(dt float64) {
-	if dt <= 0 || s.clock == nil {
+	if dt <= 0 {
 		return
 	}
-	h, m := s.clock()
+	var h, m int
+	if s.held && s.have {
+		h, m = s.hour, s.minute
+	} else if s.clock == nil {
+		return
+	} else {
+		h, m = s.clock()
+	}
 	s.sync(h, m)
 	s.assign()
 	for _, a := range s.ants {
 		s.moveAnt(a, dt)
 	}
+}
+
+// SetTime holds the colony at hour:minute until FollowNow is called.
+// The ants carry grains to that time and stay there even as the local clock moves.
+func (s *Sim) SetTime(hour, minute int) error {
+	if !validTime(hour, minute) {
+		return ErrBadTime
+	}
+	s.held = true
+	s.sync(hour, minute)
+	return nil
+}
+
+// StepMinute holds the colony at the current target plus delta minutes.
+// The time wraps around the day: 23:59 plus one minute is 00:00.
+func (s *Sim) StepMinute(delta int) error {
+	h, m := s.hour, s.minute
+	if !s.have {
+		if s.clock == nil {
+			return ErrBadTime
+		}
+		h, m = s.clock()
+	}
+	if !validTime(h, m) {
+		return ErrBadTime
+	}
+	const day = 24 * 60
+	total := (h*60 + m + delta) % day
+	if total < 0 {
+		total += day
+	}
+	return s.SetTime(total/60, total%60)
+}
+
+// FollowNow makes the colony track the local clock again.
+func (s *Sim) FollowNow() {
+	s.held = false
+	if s.clock != nil {
+		h, m := s.clock()
+		s.sync(h, m)
+	}
+}
+
+// Following reports whether the colony is tracking the local clock.
+func (s *Sim) Following() bool {
+	return !s.held
 }
 
 // Settled reports whether the sand shows exactly the current minute
@@ -238,11 +295,12 @@ func (s *Sim) Snap() Snap {
 		text, _ = Format(s.hour, s.minute)
 	}
 	snap := Snap{
-		Settled: s.Settled(),
-		Hour:    s.hour,
-		Minute:  s.minute,
-		Text:    text,
-		Tunnel:  append([][2]float64(nil), tunnel...),
+		Settled:   s.Settled(),
+		Hour:      s.hour,
+		Minute:    s.minute,
+		Text:      text,
+		Following: s.Following(),
+		Tunnel:    append([][2]float64(nil), tunnel...),
 	}
 	for _, g := range s.grains {
 		if g.phase == phNeedIn {

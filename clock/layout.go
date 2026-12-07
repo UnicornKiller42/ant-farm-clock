@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strconv"
+	"strings"
 )
 
 // ErrBadTime is returned when an hour or minute is outside a clock face.
@@ -16,6 +18,37 @@ func Format(hour, minute int) (string, error) {
 		return "", ErrBadTime
 	}
 	return fmt.Sprintf("%02d:%02d", hour, minute), nil
+}
+
+// Parse reads a clock time written as H:MM or HH:MM, from 00:00 through 23:59.
+// Spaces around the text are ignored. Minutes must be two digits.
+func Parse(text string) (hour, minute int, err error) {
+	text = strings.TrimSpace(text)
+	parts := strings.Split(text, ":")
+	if len(parts) != 2 || !clockDigits(parts[0]) || !clockDigits(parts[1]) {
+		return 0, 0, ErrBadTime
+	}
+	if len(parts[0]) < 1 || len(parts[0]) > 2 || len(parts[1]) != 2 {
+		return 0, 0, ErrBadTime
+	}
+	h, err1 := strconv.Atoi(parts[0])
+	m, err2 := strconv.Atoi(parts[1])
+	if err1 != nil || err2 != nil || !validTime(h, m) {
+		return 0, 0, ErrBadTime
+	}
+	return h, m, nil
+}
+
+func clockDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // Piece is one grain of sand that can belong to a digit or the colon.

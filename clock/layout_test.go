@@ -32,6 +32,33 @@ func TestFormatHoursAndMinutes(t *testing.T) {
 	}
 }
 
+func TestParseHoursAndMinutes(t *testing.T) {
+	cases := []struct {
+		text         string
+		hour, minute int
+	}{
+		{"00:00", 0, 0},
+		{"9:05", 9, 5},
+		{"09:05", 9, 5},
+		{" 12:34 ", 12, 34},
+		{"23:59", 23, 59},
+	}
+	for _, c := range cases {
+		h, m, err := Parse(c.text)
+		if err != nil {
+			t.Fatalf("Parse(%q): %v", c.text, err)
+		}
+		if h != c.hour || m != c.minute {
+			t.Errorf("Parse(%q) = %02d:%02d, want %02d:%02d", c.text, h, m, c.hour, c.minute)
+		}
+	}
+	for _, text := range []string{"", "12", "12:3", "12:345", "24:00", "12:60", "-1:00", "+9:05", "1e:00", "ab:cd", "12-34"} {
+		if _, _, err := Parse(text); err == nil {
+			t.Errorf("Parse(%q) accepted an impossible time", text)
+		}
+	}
+}
+
 func TestLayoutRejectsOutOfRange(t *testing.T) {
 	cases := [][2]int{{-1, 0}, {24, 0}, {0, -1}, {0, 60}, {24, 60}}
 	for _, c := range cases {

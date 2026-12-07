@@ -26,13 +26,57 @@
     height: auto;
     margin-bottom: 8px;
   }
-  p.readout {
-    margin: 0 16px 28px;
+  .clock-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 10px 8px;
+    margin: 0 16px 8px;
     font-family: "Courier New", Courier, monospace;
+  }
+  input.readout {
+    margin: 0;
+    width: 7ch;
+    box-sizing: content-box;
+    border: 1px solid #c4894f;
+    background: #2a1c14;
+    color: #f6ead6;
+    font-family: inherit;
     font-size: 1.75rem;
     font-weight: bold;
     letter-spacing: 0.14em;
     line-height: 1;
+    text-align: center;
+    padding: 6px 4px;
+    border-radius: 2px;
+  }
+  input.readout:focus {
+    outline: 2px solid #f6ead6;
+    outline-offset: 2px;
+  }
+  .clock-bar button {
+    background: #5e3a22;
+    color: #f6ead6;
+    border: 1px solid #c4894f;
+    font-family: inherit;
+    font-size: 1.15rem;
+    line-height: 1;
+    padding: 8px 12px;
+    border-radius: 2px;
+  }
+  .clock-bar button:focus {
+    outline: 2px solid #f6ead6;
+    outline-offset: 2px;
+  }
+  .clock-bar button#now[aria-pressed="true"] {
+    background: #c4894f;
+    color: #2a1c14;
+  }
+  p.hint {
+    margin: 0 16px 28px;
+    font-size: 0.95rem;
+    line-height: 1.3;
     text-align: center;
   }
 </style>
@@ -40,14 +84,43 @@
 <body>
 <p class="caption">Ant farm clock: the ants keep the time.</p>
 <canvas id="farm" width="960" height="540" aria-label="Ant farm clock"></canvas>
-<p id="readout" class="readout" aria-live="polite">--:--</p>
+<div class="clock-bar">
+  <button type="button" id="earlier" aria-label="One minute earlier">-</button>
+  <input id="readout" class="readout" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" maxlength="5" value="--:--" aria-label="Time for the ants to build">
+  <button type="button" id="later" aria-label="One minute later">+</button>
+  <button type="button" id="now" aria-label="Return to the current time" aria-pressed="true">now</button>
+</div>
+<p class="hint">Type a time or step the minutes. Press now to follow the current time.</p>
 <script src="wasm_exec.js"></script>
 <script>
 (function () {
   const canvas = document.getElementById("farm");
   const readout = document.getElementById("readout");
+  const earlierBtn = document.getElementById("earlier");
+  const laterBtn = document.getElementById("later");
+  const nowBtn = document.getElementById("now");
+  const caption = document.querySelector("p.caption");
   const ctx = canvas.getContext("2d");
   let backdrop = null;
+
+  function parseTyped(text) {
+    const match = String(text).trim().match(/^(\d{1,2}):(\d{2})$/);
+    if (!match) return null;
+    const hour = Number(match[1]);
+    const minute = Number(match[2]);
+    if (hour > 23 || minute > 59) return null;
+    return [hour, minute];
+  }
+
+  function applyTyped() {
+    const parsed = parseTyped(readout.value);
+    if (!parsed || !globalThis.antfarm) {
+      const state = globalThis.antfarm ? antfarm.snapshot() : null;
+      readout.value = (state && state.text) || "--:--";
+      return false;
+    }
+    return antfarm.setTime(parsed[0], parsed[1]);
+  }
 
   function roundRect(context, x, y, w, h, r) {
     const rr = Math.max(0, Math.min(r, w / 2, h / 2));
@@ -295,10 +368,21 @@
     for (const gr of grains) {
       if (gr.carried) drawGrain(ctx, gr);
     }
-    const label = state.settled ? "Current time " + state.text : "The ants are building the time";
+    const following = !!state.following;
+    const label = following
+      ? (state.settled ? "Current time " + state.text : "The ants are building the time")
+      : (state.settled ? "Set time " + state.text : "The ants are building " + state.text);
     if (canvas.getAttribute("aria-label") !== label) canvas.setAttribute("aria-label", label);
-    const digits = state.text || "--:--";
-    if (readout.textContent !== digits) readout.textContent = digits;
+    if (document.activeElement !== readout) {
+      const digits = state.text || "--:--";
+      if (readout.value !== digits) readout.value = digits;
+    }
+    const pressed = following ? "true" : "false";
+    if (nowBtn.getAttribute("aria-pressed") !== pressed) nowBtn.setAttribute("aria-pressed", pressed);
+    const captionText = following
+      ? "Ant farm clock: the ants keep the time."
+      : "Ant farm clock: the ants are building " + (state.text || "a set time") + ".";
+    if (caption.textContent !== captionText) caption.textContent = captionText;
   }
 
   async function boot() {
@@ -310,6 +394,26 @@
     const running = go.run(compiled.instance);
     running.catch(function (err) { console.error(err); });
     if (!globalThis.antfarm) throw new Error("clock did not start");
+    earlierBtn.addEventListener("click", function () { antfarm.stepMinute(-1); });
+    laterBtn.addEventListener("click", function () { antfarm.stepMinute(1); });
+    nowBtn.addEventListener("click", function () { antfarm.followNow(); });
+    readout.addEventListener("change", applyTyped);
+    readout.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        applyTyped();
+        readout.blur();
+      } else if (ev.key === "ArrowUp") {
+        ev.preventDefault();
+        antfarm.stepMinute(1);
+      } else if (ev.key === "ArrowDown") {
+        ev.preventDefault();
+        antfarm.stepMinute(-1);
+      } else if (ev.key === "Escape") {
+        ev.preventDefault();
+        readout.blur();
+      }
+    });
     let last = performance.now();
     function frame(now) {
       const dt = Math.min(0.05, (now - last) / 1000);

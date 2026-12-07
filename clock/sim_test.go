@@ -189,3 +189,107 @@ func assertPlacedMatches(t *testing.T, s *Sim, hour, minute int) {
 		}
 	}
 }
+
+func TestNewSimFollowsTheLiveClock(t *testing.T) {
+	s := NewSim(func() (int, int) { return 8, 15 })
+	if !s.Following() {
+		t.Fatal("a new farm should follow the current time")
+	}
+	if s.Snap().Following != s.Following() {
+		t.Fatal("snapshot following did not match the farm")
+	}
+}
+
+func TestSetTimeIgnoresTheLiveClock(t *testing.T) {
+	cur := [2]int{8, 15}
+	s := NewSim(func() (int, int) { return cur[0], cur[1] })
+	s.Step(1.0 / 60)
+	if err := s.SetTime(14, 30); err != nil {
+		t.Fatal(err)
+	}
+	if s.Following() || s.Snap().Following {
+		t.Fatal("the farm still followed the current time after a time was set")
+	}
+	if got := s.Snap().Text; got != "14:30" {
+		t.Fatalf("readout %q just after setting 14:30", got)
+	}
+	cur = [2]int{8, 16}
+	for i := 0; i < 30; i++ {
+		s.Step(1.0 / 60)
+	}
+	if got := s.Snap().Text; got != "14:30" {
+		t.Fatalf("readout %q after the live clock moved, want 14:30", got)
+	}
+	mustSettle(t, s, 10)
+	h, m, ok := s.VisibleTime()
+	if !ok || h != 14 || m != 30 {
+		t.Fatalf("built set time, visible %02d:%02d ok=%v", h, m, ok)
+	}
+	assertPlacedMatches(t, s, 14, 30)
+}
+
+func TestSetTimeRejectsImpossibleTimes(t *testing.T) {
+	s := NewSim(func() (int, int) { return 8, 15 })
+	s.Step(1.0 / 60)
+	if err := s.SetTime(24, 0); err == nil {
+		t.Fatal("SetTime accepted 24:00")
+	}
+	if !s.Following() {
+		t.Fatal("a rejected time stopped the farm from following the clock")
+	}
+	if got := s.Snap().Text; got != "08:15" {
+		t.Fatalf("readout %q after a rejected time, want 08:15", got)
+	}
+}
+
+func TestStepMinuteWrapsTheDayAndHoldsTheTime(t *testing.T) {
+	s := NewSim(func() (int, int) { return 23, 59 })
+	s.Step(1.0 / 60)
+	if err := s.StepMinute(1); err != nil {
+		t.Fatal(err)
+	}
+	if s.Following() {
+		t.Fatal("stepping a minute left the farm on the current time")
+	}
+	if got := s.Snap().Text; got != "00:00" {
+		t.Fatalf("readout %q after 23:59 plus one minute, want 00:00", got)
+	}
+	if err := s.StepMinute(-1); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Snap().Text; got != "23:59" {
+		t.Fatalf("readout %q after midnight minus one minute, want 23:59", got)
+	}
+}
+
+func TestFollowNowReturnsToTheLiveClock(t *testing.T) {
+	cur := [2]int{8, 15}
+	s := NewSim(func() (int, int) { return cur[0], cur[1] })
+	if err := s.SetTime(14, 30); err != nil {
+		t.Fatal(err)
+	}
+	mustSettle(t, s, 10)
+	s.FollowNow()
+	if !s.Following() || !s.Snap().Following {
+		t.Fatal("the farm did not return to the current time")
+	}
+	if s.Settled() {
+		t.Fatal("the sand stayed on the set time in the same step as returning to now")
+	}
+	if got := s.Snap().Text; got != "08:15" {
+		t.Fatalf("readout %q after returning to now, want 08:15", got)
+	}
+	mustSettle(t, s, 10)
+	h, m, ok := s.VisibleTime()
+	if !ok || h != 8 || m != 15 {
+		t.Fatalf("after now visible %02d:%02d ok=%v", h, m, ok)
+	}
+	assertPlacedMatches(t, s, 8, 15)
+	cur = [2]int{8, 16}
+	s.Step(1.0 / 60)
+	if got := s.Snap().Text; got != "08:16" {
+		t.Fatalf("readout %q after the minute changed, want 08:16", got)
+	}
+	mustSettle(t, s, 10)
+	assertPlacedMatches(t, s, 8, 16)
+}

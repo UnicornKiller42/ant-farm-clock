@@ -2,6 +2,8 @@
 
 A side view of an ant farm that shows the current local time. The digits are grains of sand. Ants walk in from the edges carrying the grains and set them down. When the minute changes, they carry away the grains that no longer belong and bring the new ones.
 
+You can type a time under the farm, or step the minutes with the buttons, and watch the ants rebuild that time. Press `now` to follow the current time again.
+
 ## Open it
 
 Serve this folder and open `index.html`. Fetching the WebAssembly module needs a web server, so opening the file directly may not start the clock.
@@ -30,4 +32,4 @@ Go 1.22 or newer:
 go test ./...
 ```
 
-The tests cover the sand-grain digit layout and which grains have to move when one time changes into another.
+The tests cover the sand-grain digit layout, which grains have to move when one time changes into another, and setting a time for the ants to build.
